@@ -87,6 +87,7 @@ static std::vector<HackPair> hackAddr = {
 	{0x4841D6, 1}, {0x4841D7, 4}, // hookcall
 	// module: PartyControl
 	{0x422BDE, 1}, {0x4229EC, 1},
+	{0x48A918, 1}, {0x48A919, 4}, {0x48A939, 1}, {0x48A93A, 4}, // gEgg relocation hookcalls
 	{0x49EB09, 1}, {0x49EB0A, 4}, {0x458242, 1}, {0x458243, 4}, {0x458326, 1}, {0x458327, 4}, {0x42E25B, 1}, {0x42E25C, 4}, // hookcalls
 	{0x44C4A7, 1}, {0x44C4A8, 4}, {0x44C75F, 1}, {0x44C760, 4}, {0x44C69A, 1}, {0x44C69B, 4}, {0x44B830, 1}, {0x44B831, 4}, // hookcalls for party order attack
 	// module: Perks

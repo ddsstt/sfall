@@ -23,6 +23,7 @@
 #include "Drugs.h"
 #include "HookScripts.h"
 #include "LoadGameHook.h"
+#include "MainLoopHook.h"
 #include "ScriptExtender.h"
 //#include "Objects.h"
 
@@ -38,6 +39,11 @@ bool npcEngineLevelUp = true;
 
 static bool isControllingNPC = false;
 static bool skipCounterAnim = false;
+static bool dudeVisualSyncPending = false;
+static bool dudeEggSuppressed = false;
+
+// Larger than the maximum horizontal projection shift across the 200x200 hex grid.
+static constexpr long DudeEggMapProjectionMargin = 0x4000;
 
 static int delayedExperience;
 
@@ -282,10 +288,10 @@ static void SetCurrentDude(fo::GameObject* npc) {
 }
 
 // restores the real dude state
-static void RestoreRealDudeState(bool redraw = true, PartyControl::DudeSwitchMode mode = PartyControl::DudeSwitchMode::Default) {
+static void RestoreRealDudeState(bool redraw = true, PartyControl::DudeSwitchPolicy policy = PartyControl::DudeSwitchPolicy::LegacyFollowDudeElevation) {
 	assert(realDude.obj_dude != nullptr);
 
-	if (mode == PartyControl::DudeSwitchMode::Default) {
+	if (policy == PartyControl::DudeSwitchPolicy::LegacyFollowDudeElevation) {
 		fo::var::map_elevation = realDude.obj_dude->elevation;
 	}
 
@@ -471,6 +477,8 @@ static void PartyControlReset() {
 	}
 	realDude.obj_dude = nullptr;
 	realDude.isSaved = false;
+	dudeVisualSyncPending = false;
+	dudeEggSuppressed = false;
 	partySneakWorking.clear();
 	weaponState.clear();
 }
@@ -577,12 +585,73 @@ struct DudeSwitchViewportState {
 };
 #endif
 
-static bool SynchronizeCurrentDudeVisualState();
+static bool IsValidRoofPosition(long roofX, long roofY, long elevation) {
+	return roofX >= 0 && roofX < 100
+	    && roofY >= 0 && roofY < 100
+	    && elevation >= 0 && elevation < 3;
+}
 
-bool PartyControl::SwitchToCritter(fo::GameObject* critter, DudeSwitchMode mode) {
+static bool CanSynchronizeDudeVisualState(fo::GameObject* dude) {
+	return dude != nullptr
+	    && dude->tile >= 0 && dude->tile < 40000
+	    && dude->elevation >= 0 && dude->elevation < 3
+	    && fo::var::square[dude->elevation] != nullptr
+	    && fo::var::obj_egg != nullptr;
+}
+
+static void SuppressDudeEgg(fo::GameObject* egg) {
+	fo::BoundRect eggRect;
+	fo::func::obj_bound(egg, &eggRect);
+	const long deltaX = fo::var::scr_size.offx + DudeEggMapProjectionMargin - eggRect.x + 1;
+	egg->x += deltaX;
+	egg->sx = eggRect.x + deltaX;
+	egg->sy = eggRect.y;
+	dudeEggSuppressed = true;
+}
+
+static void AlignDudeEgg(fo::GameObject* egg, fo::GameObject* dude) {
+	egg->x = dude->x;
+	egg->y = dude->y;
+	fo::BoundRect eggRect;
+	fo::func::obj_bound(egg, &eggRect);
+	egg->sx = eggRect.x;
+	egg->sy = eggRect.y;
+	dudeEggSuppressed = false;
+}
+
+static void __stdcall MaintainDudeEggSuppression() {
+	if (!dudeEggSuppressed || fo::var::obj_egg == nullptr) return;
+
+	fo::GameObject* dude = fo::var::obj_dude;
+	if (dude != nullptr && dude->elevation == static_cast<long>(fo::var::map_elevation)) {
+		AlignDudeEgg(fo::var::obj_egg, dude);
+	} else {
+		SuppressDudeEgg(fo::var::obj_egg);
+	}
+}
+
+// objectSetLocation(gDude) recursively relocates gEgg at these call sites. Keep
+// the egg suppressed before the outer move returns its dirty rectangle for redraw.
+static __declspec(naked) void obj_move_dude_egg_hook() {
+	__asm {
+		call fo::funcoffs::obj_move_to_tile_;
+		push eax;
+		call MaintainDudeEggSuppression;
+		pop  eax;
+		retn;
+	}
+}
+
+PartyControl::DudeSwitchResult PartyControl::SwitchToCritter(fo::GameObject* critter, DudeSwitchPolicy policy) {
 #ifndef NDEBUG
 	const DudeSwitchViewportState viewportState;
 #endif
+	if (critter != nullptr && !critter->IsCritter()) {
+#ifndef NDEBUG
+		viewportState.AssertUnchanged();
+#endif
+		return DudeSwitchResult::RejectedWithoutMutation;
+	}
 
 	static bool onlyOnce = false;
 	if (skipCounterAnim && critter && critter == realDude.obj_dude) {
@@ -617,7 +686,7 @@ bool PartyControl::SwitchToCritter(fo::GameObject* critter, DudeSwitchMode mode)
 		}
 
 		NPCWeaponTweak();
-		if (critter == nullptr || critter == realDude.obj_dude) RestoreRealDudeState(critter != nullptr, mode); // return control to dude
+		if (critter == nullptr || critter == realDude.obj_dude) RestoreRealDudeState(critter != nullptr, policy); // return control to dude
 	}
 	if (critter && critter != PartyControl::RealDudeObject()) {
 		if (!isControllingNPC && !realDude.isSaved) {
@@ -645,35 +714,109 @@ bool PartyControl::SwitchToCritter(fo::GameObject* critter, DudeSwitchMode mode)
 		}
 	}
 
-	// Synchronize roof/egg/seen state before the caller performs any partial
-	// world redraws for lighting or outlines.
-	const bool result = mode != DudeSwitchMode::PreserveViewport || SynchronizeCurrentDudeVisualState();
+	if (policy == DudeSwitchPolicy::PreserveViewport) {
+		// The caller must explicitly synchronize dude-dependent world state after it
+		// finishes the logical switch and before the final viewport redraw.
+		dudeVisualSyncPending = fo::var::obj_dude != nullptr;
 #ifndef NDEBUG
-	if (mode == DudeSwitchMode::PreserveViewport) viewportState.AssertUnchanged();
+		viewportState.AssertUnchanged();
 #endif
-	return result;
+		return dudeVisualSyncPending
+		     ? DudeSwitchResult::SwitchedButVisualSyncDeferred
+		     : DudeSwitchResult::SwitchedAndSynchronized;
+	}
+
+	dudeVisualSyncPending = false;
+	return DudeSwitchResult::SwitchedAndSynchronized;
 }
 
-static bool SynchronizeCurrentDudeVisualState() {
+PartyControl::DudeVisualSyncResult PartyControl::SynchronizeCurrentDudeVisualState() {
+#ifndef NDEBUG
+	const DudeSwitchViewportState viewportState;
+#endif
 	fo::GameObject* dude = fo::var::obj_dude;
-	if (dude == nullptr || dude->tile < 0 || dude->tile >= 40000 || dude->elevation < 0 || dude->elevation >= 3) {
-		return false;
-	}
-	if (dude->elevation != static_cast<long>(fo::var::map_elevation)) {
-		return false;
+	fo::GameObject* egg = fo::var::obj_egg;
+	const long oldRoofX = fo::var::obj_last_roof_x;
+	const long oldRoofY = fo::var::obj_last_roof_y;
+	const long oldElevation = fo::var::obj_last_elev;
+	const bool oldRoofIsEmpty = fo::var::obj_last_is_empty;
+
+	if (!CanSynchronizeDudeVisualState(dude)) {
+		// Make the displayed viewport safe even when the target data is temporarily
+		// unavailable: close the cached cutout and suppress the special egg renderer.
+		if (IsValidRoofPosition(oldRoofX, oldRoofY, oldElevation) && !oldRoofIsEmpty) {
+			fo::func::tile_fill_roof(oldRoofX, oldRoofY, oldElevation, 1);
+		}
+		fo::var::obj_last_roof_x = -1;
+		fo::var::obj_last_roof_y = -1;
+		fo::var::obj_last_elev = -1;
+		fo::var::obj_last_is_empty = true;
+		if (egg != nullptr) {
+			SuppressDudeEgg(egg);
+		}
+		dudeVisualSyncPending = true;
+#ifndef NDEBUG
+		viewportState.AssertUnchanged();
+#endif
+		return DudeVisualSyncResult::SynchronizationDeferred;
 	}
 
-	// Vanilla move_to calls obj_move_to_tile first, then recenters when the object is
-	// obj_dude. Repeating the current tile/elevation preserves the former operation's
-	// roof, translucent egg, seen, object light, and outline updates without entering the
-	// elevation-change path that can call tile_set_center.
-
-	RECT dirtyRect = {};
-	if (fo::func::obj_move_to_tile(dude, dude->tile, dude->elevation, &dirtyRect) == -1) {
-		return false;
+	// Move only the translucent egg. Relocating obj_dude itself would also reorder the
+	// object list, reset pixel offsets, recalculate light, process exit grids, and run
+	// combat bookkeeping in whichever hook phase called this function.
+	const bool eggMoved = fo::func::obj_move_to_tile(egg, dude->tile, dude->elevation, nullptr) != -1;
+	if (eggMoved && dude->elevation == static_cast<long>(fo::var::map_elevation)) {
+		// Unlike the old same-tile gDude relocation, this path preserves the dude's
+		// animation offsets, so the egg has to inherit them explicitly.
+		AlignDudeEgg(egg, dude);
+	} else {
+		// The engine's roof/wall renderers ignore gEgg->elevation. Keep its 2D mask
+		// just beyond the current screen while gDude is on a hidden elevation, or while
+		// the egg could not be reconnected. A loop callback restores it later.
+		SuppressDudeEgg(egg);
 	}
 
-	return true;
+	const long newRoofX = (dude->tile % 200) / 2;
+	const long newRoofY = (dude->tile / 200) / 2;
+	const DWORD square = fo::var::square[dude->elevation][newRoofX + (100 * newRoofY)];
+	const bool newRoofIsEmpty = ((square >> 16) & 0x3FFF) == 1;
+
+	// objectSetLocation uses the target elevation for both the old and new cached roof
+	// coordinates. That is safe only while gDude and the displayed elevation coincide.
+	// Restore the prior cutout on its cached elevation, then carve the target explicitly.
+	if (IsValidRoofPosition(oldRoofX, oldRoofY, oldElevation) && !oldRoofIsEmpty) {
+		fo::func::tile_fill_roof(oldRoofX, oldRoofY, oldElevation, 1);
+	}
+	if (!newRoofIsEmpty) {
+		fo::func::tile_fill_roof(newRoofX, newRoofY, dude->elevation, 0);
+	}
+
+	fo::var::obj_last_roof_x = newRoofX;
+	fo::var::obj_last_roof_y = newRoofY;
+	fo::var::obj_last_elev = dude->elevation;
+	fo::var::obj_last_is_empty = newRoofIsEmpty;
+	fo::func::obj_set_seen(dude->tile);
+
+	dudeVisualSyncPending = !eggMoved;
+#ifndef NDEBUG
+	viewportState.AssertUnchanged();
+#endif
+	return eggMoved
+	     ? DudeVisualSyncResult::Synchronized
+	     : DudeVisualSyncResult::SynchronizationDeferred;
+}
+
+static void SynchronizeVisibleDudeEgg() {
+	fo::GameObject* dude = fo::var::obj_dude;
+	if ((dudeVisualSyncPending || dudeEggSuppressed)
+	    && dude != nullptr
+	    && dude->elevation == static_cast<long>(fo::var::map_elevation)) {
+		if (PartyControl::SynchronizeCurrentDudeVisualState() == PartyControl::DudeVisualSyncResult::Synchronized) {
+			// The elevation may already have been painted while the egg was suppressed.
+			// Refresh once after restoring it; this redraw is camera-neutral.
+			fo::func::tile_refresh_display();
+		}
+	}
 }
 
 fo::GameObject* PartyControl::RealDudeObject() {
@@ -925,6 +1068,11 @@ static void PartyMemberNonRandomLevelUpPatch() {
 }
 
 void PartyControl::init() {
+	HookCalls(obj_move_dude_egg_hook, {0x48A918, 0x48A939});
+
+	MainLoopHook::OnMainLoop() += SynchronizeVisibleDudeEgg;
+	MainLoopHook::OnCombatLoop() += SynchronizeVisibleDudeEgg;
+
 	LoadGameHook::OnGameReset() += []() {
 		PartyControlReset();
 		if (!npcEngineLevelUp) {

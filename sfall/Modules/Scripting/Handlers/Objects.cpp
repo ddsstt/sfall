@@ -385,17 +385,29 @@ void mf_set_dude_obj(OpcodeContext& ctx) {
 		//if (!InCombat && obj && obj != PartyControl::RealDudeObject()) {
 		//	ctx.printOpcodeError("%s() - controlling of the critter is only allowed in combat mode.", ctx.getMetaruleName());
 		//} else {
-			auto mode = (ctx.numArgs() > 1 && ctx.arg(1).asBool())
-			          ? PartyControl::DudeSwitchMode::PreserveViewport
-			          : PartyControl::DudeSwitchMode::Default;
-			if (!PartyControl::SwitchToCritter(obj, mode)) {
-				ctx.printOpcodeError("%s() - current dude visuals cannot be synchronized without changing the viewport.", ctx.getMetaruleName());
+			auto policy = (ctx.numArgs() > 1 && ctx.arg(1).asBool())
+			            ? PartyControl::DudeSwitchPolicy::PreserveViewport
+			            : PartyControl::DudeSwitchPolicy::LegacyFollowDudeElevation;
+			if (PartyControl::SwitchToCritter(obj, policy) == PartyControl::DudeSwitchResult::RejectedWithoutMutation) {
+				ctx.printOpcodeError("%s() - the requested dude switch was rejected without changing game state.", ctx.getMetaruleName());
 				ctx.setReturn(-1);
+			} else {
+				ctx.setReturn(0);
 			}
 		//}
 	} else {
 		ctx.printOpcodeError("%s() - the object is not a critter.", ctx.getMetaruleName());
 		ctx.setReturn(-1);
+	}
+}
+
+void mf_sync_current_dude_visuals(OpcodeContext& ctx) {
+	auto result = PartyControl::SynchronizeCurrentDudeVisualState();
+	if (result != PartyControl::DudeVisualSyncResult::Synchronized) {
+		ctx.printOpcodeError("%s() - dude-dependent world state could not be synchronized.", ctx.getMetaruleName());
+		ctx.setReturn(-1);
+	} else {
+		ctx.setReturn(0);
 	}
 }
 

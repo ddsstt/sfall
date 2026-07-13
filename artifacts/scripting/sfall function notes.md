@@ -600,9 +600,16 @@ sfall_funcX metarule functions
 `int sfall_func2("set_dude_obj", int critter, bool preserveViewport)`
 - Take control of a given critter
 - Passing 0 will reset control back to "real" dude
-- The two-argument form leaves the current map elevation unchanged and synchronizes dude-dependent world state when `preserveViewport` is true; the one-argument form retains the legacy behavior
-- Returns -1 for invalid input or if camera-neutral visual synchronization is not possible; in the latter case the control switch remains applied and the camera is not moved
-- Call `tile_refresh_display` after making any related lighting or outline changes
+- The two-argument form leaves the current map elevation unchanged when `preserveViewport` is true, performs only the logical dude/interface switch, and marks dude-dependent visual synchronization as pending; the one-argument form retains the legacy behavior
+- Returns -1 only when the switch is rejected before mutation
+- After a successful viewport-preserving switch, call `sync_current_dude_visuals`, apply related lighting/outline changes, and then call `tile_refresh_display`
+
+----
+#### sync_current_dude_visuals
+`int sfall_func0("sync_current_dude_visuals")`
+- Synchronizes the roof cutout, translucent egg, and seen state for the current dude without relocating it or changing the viewport
+- Supports a current dude on a different elevation from the displayed viewport; the egg mask is suppressed while the dude is on a hidden elevation and restored automatically when that elevation becomes visible
+- The operation is idempotent and returns 0 on success or -1 on failure; a failed synchronization remains pending for an automatic or explicit retry
 
 ----
 #### real_dude_obj

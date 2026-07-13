@@ -253,6 +253,11 @@
 #define FO_VAR_num_map_global_vars        0x519574
 #define FO_VAR_num_windows                0x6ADF24
 #define FO_VAR_obj_dude                   0x6610B8
+#define FO_VAR_obj_egg                    0x6610AC
+#define FO_VAR_obj_last_elev              0x519778
+#define FO_VAR_obj_last_is_empty          0x51977C
+#define FO_VAR_obj_last_roof_x            0x519770
+#define FO_VAR_obj_last_roof_y            0x519774
 #define FO_VAR_obj_seen                   0x662445
 #define FO_VAR_obj_seen_check             0x6610BC
 #define FO_VAR_objectTable                0x639DA0

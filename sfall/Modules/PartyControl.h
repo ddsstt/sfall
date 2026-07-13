@@ -25,9 +25,18 @@ namespace sfall
 
 class PartyControl : public Module {
 public:
-	enum class DudeSwitchMode {
-		Default,
+	enum class DudeSwitchPolicy {
+		LegacyFollowDudeElevation,
 		PreserveViewport,
+	};
+	enum class DudeSwitchResult : long {
+		RejectedWithoutMutation = -1,
+		SwitchedButVisualSyncDeferred = 0,
+		SwitchedAndSynchronized = 1,
+	};
+	enum class DudeVisualSyncResult : long {
+		SynchronizationDeferred = 0,
+		Synchronized = 1,
 	};
 
 	const char* name() { return "PartyControl"; }
@@ -39,7 +48,10 @@ public:
 	static bool IsNpcControlled();
 
 	// Take control of given NPC or switch back to "Real" dude if nullptr is passed
-	static bool SwitchToCritter(fo::GameObject* critter, DudeSwitchMode mode = DudeSwitchMode::Default);
+	static DudeSwitchResult SwitchToCritter(fo::GameObject* critter, DudeSwitchPolicy policy = DudeSwitchPolicy::LegacyFollowDudeElevation);
+
+	// Synchronize roof, translucent egg, and seen state without relocating obj_dude or changing the viewport
+	static DudeVisualSyncResult SynchronizeCurrentDudeVisualState();
 
 	// Returns pointer to "real" dude, which is different from "dude_obj" when controlling another critter
 	static fo::GameObject* RealDudeObject();

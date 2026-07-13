@@ -167,6 +167,7 @@ static const SfallMetarule metarules[] = {
 	{"string_find",               mf_string_find,               2, 3, -1, {ARG_STRING, ARG_STRING, ARG_INT}},
 	{"string_format",             mf_string_format,             2, 8,  0, {ARG_STRING, ARG_ANY, ARG_ANY, ARG_ANY, ARG_ANY, ARG_ANY, ARG_ANY, ARG_ANY}},
 	{"string_to_case",            mf_string_to_case,            2, 2, -1, {ARG_STRING, ARG_INT}},
+	{"sync_current_dude_visuals", mf_sync_current_dude_visuals, 0, 0, -1},
 	{"tile_by_position",          mf_tile_by_position,          2, 2, -1, {ARG_INT, ARG_INT}},
 	{"tile_refresh_display",      mf_tile_refresh_display,      0, 0},
 	{"unjam_lock",                mf_unjam_lock,                1, 1, -1, {ARG_OBJECT}},

@@ -12,7 +12,7 @@
    NOTE: this script requires compiler from sfall modderspack with -s option
    (short circuit evaluation)
 
-   version 1.5
+   version 1.6
 
 */
 
@@ -43,6 +43,7 @@ variable
    lightInt, lightDist, npcControl,
    displayName, displayNameColor, isShowTag,
    inControl := false,
+   visualSyncPending := false,
    dudeLightInt, dudeLightDist;
 
 
@@ -74,8 +75,17 @@ procedure CombatTurn_Handler begin
       DEBUGMSG("Skip control.")
 
       if (npcControl) then begin
+         if (set_dude_obj_preserve_viewport(real_dude_obj) == -1) then begin
+            DEBUGMSG("Failed to restore the real dude before an uncontrolled NPC turn.")
+            return;
+         end
+         if (sync_current_dude_visuals == -1) then begin
+            visualSyncPending := true;
+            DEBUGMSG("Dude visual synchronization remains pending before an uncontrolled NPC turn.")
+         end else begin
+            visualSyncPending := false;
+         end
          npcControl := 0;
-         set_dude_obj_preserve_viewport(real_dude_obj);
          call SetLight(dude_obj, dudeLightInt, dudeLightDist); // restore dude light
          tile_refresh_display;
 
@@ -85,8 +95,18 @@ procedure CombatTurn_Handler begin
    end
 
    if (status == 1) then begin
-      set_dude_obj_preserve_viewport(critter);
-
+      if (set_dude_obj_preserve_viewport(critter) == -1) then begin
+         DEBUGMSG("Failed to switch the controlled dude.")
+         return;
+      end
+      // Synchronize or make the current viewport safe before light/outline
+      // operations issue their own partial world redraws.
+      if (sync_current_dude_visuals == -1) then begin
+         visualSyncPending := true;
+         DEBUGMSG("Dude visual synchronization remains pending for the controlled turn.")
+      end else begin
+         visualSyncPending := false;
+      end
       DEBUGMSG("Take control of: " + obj_name(critter))
 
       if (critter != real_dude_obj) then begin
@@ -128,7 +148,7 @@ procedure CombatTurn_Handler begin
          // check preference setting _combat_highlight
          if (read_byte(0x56D38C)) then set_outline(critter, OUTLINE_GREY); // TODO: replace read_byte with normal function
 
-         // redraw the current viewport after synchronizing dude-dependent visuals
+         // redraw the current viewport after lighting, outline, and visual synchronization
          tile_refresh_display;
 
          if (displayName and critter != real_dude_obj) then begin
@@ -158,16 +178,37 @@ procedure CombatTurn_Handler begin
       end
 
       if (status < 0) then begin
-         set_dude_obj_preserve_viewport(real_dude_obj);
-         call SetLight(dude_obj, dudeLightInt, dudeLightDist);
+         if (set_dude_obj_preserve_viewport(real_dude_obj) == -1) then begin
+            DEBUGMSG("Failed to restore the real dude before combat_over.")
+         end else begin
+            // Synchronize (or safely suppress cross-elevation visuals) before the
+            // light restoration can issue a partial world redraw.
+            if (sync_current_dude_visuals == -1) then begin
+               visualSyncPending := true;
+               DEBUGMSG("Dude visual synchronization remains pending after combat.")
+            end else begin
+               visualSyncPending := false;
+            end
+            call SetLight(dude_obj, dudeLightInt, dudeLightDist);
+         end
       end
    end
 end
 
 procedure GameModeChange_Handler begin
-   if (inControl and (get_game_mode bwand COMBAT) == 0) then begin
+   if ((inControl or visualSyncPending) and (get_game_mode bwand COMBAT) == 0) then begin
+      // Mandatory script bookkeeping is never contingent on visual synchronization.
+      // Keep visualSyncPending set so a later game-mode notification can retry it.
       inControl := false;
       npcControl := 0;
+
+      // Retry only if the narrow pre-combat sync could not complete.
+      if (visualSyncPending andAlso sync_current_dude_visuals == -1) then begin
+         visualSyncPending := true;
+         DEBUGMSG("Dude visual synchronization is still pending after combat_over.")
+      end else begin
+         visualSyncPending := false;
+      end
       tile_refresh_display;
       DEBUGMSG("Refresh dude visuals after NPC control.")
    end

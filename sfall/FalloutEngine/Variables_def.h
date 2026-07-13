@@ -165,6 +165,11 @@ VAR_(num_game_global_vars,       DWORD)
 VAR_(num_map_global_vars,        DWORD)
 VAR_(num_windows,                DWORD)
 VAR_(obj_dude,                   fo::GameObject*)
+VAR_(obj_egg,                    fo::GameObject*)
+VAR_(obj_last_elev,              long)
+VAR_(obj_last_is_empty,          bool)
+VAR_(obj_last_roof_x,            long)
+VAR_(obj_last_roof_y,            long)
 VARA(objectTable,                fo::ObjectTable*, 40000)
 VAR_(objItemOutlineState,        DWORD)
 VAR_(optionRect,                 DWORD)
@@ -222,7 +227,7 @@ VAR_(sneak_working,              DWORD) // DWORD var
 VAR_(sound_music_path1,          char*)
 VAR_(sound_music_path2,          char*)
 VAR_(speech_volume,              DWORD)
-VARA(square,                     DWORD*, 3) // use (square && 0xFFF) to get ground fid, and ((square >> 16) && 0xFFF) to get roof
+VARA(square,                     DWORD*, 3) // use (square & 0x3FFF) to get ground fid, and ((square >> 16) & 0x3FFF) to get roof
 VAR_(square_rect,                fo::SquareRect) // _square_y
 VAR_(squares,                    DWORD*)
 VARA(stack,                      fo::GameObject*, 10)

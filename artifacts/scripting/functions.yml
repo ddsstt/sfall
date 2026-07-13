@@ -2010,11 +2010,16 @@
     detail: int set_dude_obj(ObjectPtr critter)
     doc: |
       Take control of a given critter. Passing value 0 will reset control back to "real" dude.
-      - The two-argument `sfall_func2("set_dude_obj", critter, preserveViewport)` form leaves the current map elevation unchanged and synchronizes dude-dependent world state when `preserveViewport` is true. The one-argument form retains the legacy behavior. Returns -1 for invalid input or if camera-neutral visual synchronization is not possible; the control switch remains applied in the latter case.
+      - The two-argument `sfall_func2("set_dude_obj", critter, preserveViewport)` form leaves the current map elevation unchanged when `preserveViewport` is true. It performs only the logical dude/interface switch and marks dude-dependent visual synchronization as pending. The one-argument form retains the legacy behavior.
+      - Returns -1 only when the switch is rejected before mutation. Call `sync_current_dude_visuals` after a successful viewport-preserving switch and before the final scene redraw.
     macro: sfall.h
   - name: set_dude_obj_preserve_viewport
     detail: int set_dude_obj_preserve_viewport(ObjectPtr critter)
-    doc: Take control of a given critter without changing the current viewport. Dude-dependent world state is synchronized before the function returns when the critter is on the displayed elevation. If synchronization is not possible, the control switch remains applied and the function returns -1 without moving the camera. Call `tile_refresh_display` after making any related lighting or outline changes.
+    doc: Take control of a given critter without changing the current viewport. On success, call `sync_current_dude_visuals` to update roof, translucent egg, and seen state without relocating the current dude, then call `tile_refresh_display` after related lighting or outline changes. Returns -1 only if the switch is rejected without mutation.
+    macro: sfall.h
+  - name: sync_current_dude_visuals
+    detail: int sync_current_dude_visuals
+    doc: Synchronizes roof cutout, translucent egg, and seen state for the current dude without relocating it or changing the viewport. The operation is idempotent and supports a current dude on a different elevation from the displayed viewport; in that case the egg mask is suppressed until the displayed elevation reaches the dude. Returns 0 on success or -1 if synchronization cannot be completed; a failed synchronization remains pending for an automatic or explicit retry.
     macro: sfall.h
   - name: real_dude_obj
     detail: ObjectPtr real_dude_obj
