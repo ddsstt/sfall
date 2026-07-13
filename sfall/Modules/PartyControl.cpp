@@ -282,10 +282,12 @@ static void SetCurrentDude(fo::GameObject* npc) {
 }
 
 // restores the real dude state
-static void RestoreRealDudeState(bool redraw = true) {
+static void RestoreRealDudeState(bool redraw = true, PartyControl::DudeSwitchMode mode = PartyControl::DudeSwitchMode::Default) {
 	assert(realDude.obj_dude != nullptr);
 
-	fo::var::map_elevation = realDude.obj_dude->elevation;
+	if (mode == PartyControl::DudeSwitchMode::Default) {
+		fo::var::map_elevation = realDude.obj_dude->elevation;
+	}
 
 	fo::var::obj_dude = realDude.obj_dude;
 	fo::var::inven_dude = realDude.obj_dude;
@@ -534,7 +536,54 @@ static void NPCWeaponTweak() {
 	SaveWeaponMode(isSwap);
 }
 
-void PartyControl::SwitchToCritter(fo::GameObject* critter) {
+#ifndef NDEBUG
+struct DudeSwitchViewportState {
+	DWORD mapElevation;
+	long centerTile;
+	long tileX;
+	long tileY;
+	long tileOffX;
+	long tileOffY;
+	fo::SquareRect squareRect;
+	long scrollBlocking;
+	long scrollLimiting;
+
+	DudeSwitchViewportState()
+		: mapElevation(fo::var::map_elevation),
+		  centerTile(fo::var::getInt(FO_VAR_tile_center_tile)),
+		  tileX(fo::var::getInt(FO_VAR_tile_x)),
+		  tileY(fo::var::getInt(FO_VAR_tile_y)),
+		  tileOffX(fo::var::getInt(FO_VAR_tile_offx)),
+		  tileOffY(fo::var::getInt(FO_VAR_tile_offy)),
+		  squareRect(fo::var::square_rect),
+		  scrollBlocking(fo::var::getInt(FO_VAR_scroll_blocking_on)),
+		  scrollLimiting(fo::var::getInt(FO_VAR_scroll_limiting_on))
+	{}
+
+	void AssertUnchanged() const {
+		assert(mapElevation == fo::var::map_elevation);
+		assert(centerTile == fo::var::getInt(FO_VAR_tile_center_tile));
+		assert(tileX == fo::var::getInt(FO_VAR_tile_x));
+		assert(tileY == fo::var::getInt(FO_VAR_tile_y));
+		assert(tileOffX == fo::var::getInt(FO_VAR_tile_offx));
+		assert(tileOffY == fo::var::getInt(FO_VAR_tile_offy));
+		assert(squareRect.x == fo::var::square_rect.x);
+		assert(squareRect.y == fo::var::square_rect.y);
+		assert(squareRect.offx == fo::var::square_rect.offx);
+		assert(squareRect.offy == fo::var::square_rect.offy);
+		assert(scrollBlocking == fo::var::getInt(FO_VAR_scroll_blocking_on));
+		assert(scrollLimiting == fo::var::getInt(FO_VAR_scroll_limiting_on));
+	}
+};
+#endif
+
+static bool SynchronizeCurrentDudeVisualState();
+
+bool PartyControl::SwitchToCritter(fo::GameObject* critter, DudeSwitchMode mode) {
+#ifndef NDEBUG
+	const DudeSwitchViewportState viewportState;
+#endif
+
 	static bool onlyOnce = false;
 	if (skipCounterAnim && critter && critter == realDude.obj_dude) {
 		skipCounterAnim = false;
@@ -568,7 +617,7 @@ void PartyControl::SwitchToCritter(fo::GameObject* critter) {
 		}
 
 		NPCWeaponTweak();
-		if (critter == nullptr || critter == realDude.obj_dude) RestoreRealDudeState(critter != nullptr); // return control to dude
+		if (critter == nullptr || critter == realDude.obj_dude) RestoreRealDudeState(critter != nullptr, mode); // return control to dude
 	}
 	if (critter && critter != PartyControl::RealDudeObject()) {
 		if (!isControllingNPC && !realDude.isSaved) {
@@ -595,6 +644,36 @@ void PartyControl::SwitchToCritter(fo::GameObject* critter) {
 			HookCall(0x458326, GetRealDudeTrait); // op_has_trait_
 		}
 	}
+
+	// Synchronize roof/egg/seen state before the caller performs any partial
+	// world redraws for lighting or outlines.
+	const bool result = mode != DudeSwitchMode::PreserveViewport || SynchronizeCurrentDudeVisualState();
+#ifndef NDEBUG
+	if (mode == DudeSwitchMode::PreserveViewport) viewportState.AssertUnchanged();
+#endif
+	return result;
+}
+
+static bool SynchronizeCurrentDudeVisualState() {
+	fo::GameObject* dude = fo::var::obj_dude;
+	if (dude == nullptr || dude->tile < 0 || dude->tile >= 40000 || dude->elevation < 0 || dude->elevation >= 3) {
+		return false;
+	}
+	if (dude->elevation != static_cast<long>(fo::var::map_elevation)) {
+		return false;
+	}
+
+	// Vanilla move_to calls obj_move_to_tile first, then recenters when the object is
+	// obj_dude. Repeating the current tile/elevation preserves the former operation's
+	// roof, translucent egg, seen, object light, and outline updates without entering the
+	// elevation-change path that can call tile_set_center.
+
+	RECT dirtyRect = {};
+	if (fo::func::obj_move_to_tile(dude, dude->tile, dude->elevation, &dirtyRect) == -1) {
+		return false;
+	}
+
+	return true;
 }
 
 fo::GameObject* PartyControl::RealDudeObject() {

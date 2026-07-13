@@ -385,7 +385,13 @@ void mf_set_dude_obj(OpcodeContext& ctx) {
 		//if (!InCombat && obj && obj != PartyControl::RealDudeObject()) {
 		//	ctx.printOpcodeError("%s() - controlling of the critter is only allowed in combat mode.", ctx.getMetaruleName());
 		//} else {
-			PartyControl::SwitchToCritter(obj);
+			auto mode = (ctx.numArgs() > 1 && ctx.arg(1).asBool())
+			          ? PartyControl::DudeSwitchMode::PreserveViewport
+			          : PartyControl::DudeSwitchMode::Default;
+			if (!PartyControl::SwitchToCritter(obj, mode)) {
+				ctx.printOpcodeError("%s() - current dude visuals cannot be synchronized without changing the viewport.", ctx.getMetaruleName());
+				ctx.setReturn(-1);
+			}
 		//}
 	} else {
 		ctx.printOpcodeError("%s() - the object is not a critter.", ctx.getMetaruleName());

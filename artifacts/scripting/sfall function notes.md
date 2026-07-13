@@ -596,9 +596,13 @@ sfall_funcX metarule functions
 
 ----
 #### set_dude_obj
-`object sfall_func1("set_dude_obj", int critter)`
+`int sfall_func1("set_dude_obj", int critter)`\
+`int sfall_func2("set_dude_obj", int critter, bool preserveViewport)`
 - Take control of a given critter
 - Passing 0 will reset control back to "real" dude
+- The two-argument form leaves the current map elevation unchanged and synchronizes dude-dependent world state when `preserveViewport` is true; the one-argument form retains the legacy behavior
+- Returns -1 for invalid input or if camera-neutral visual synchronization is not possible; in the latter case the control switch remains applied and the camera is not moved
+- Call `tile_refresh_display` after making any related lighting or outline changes
 
 ----
 #### real_dude_obj

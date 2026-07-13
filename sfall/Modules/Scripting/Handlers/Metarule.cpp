@@ -140,7 +140,7 @@ static const SfallMetarule metarules[] = {
 	{"set_combat_free_move",      mf_set_combat_free_move,      1, 1, -1, {ARG_INT}},
 	{"set_cursor_mode",           mf_set_cursor_mode,           1, 1, -1, {ARG_INT}},
 	{"set_drugs_data",            mf_set_drugs_data,            3, 3, -1, {ARG_INT, ARG_INT, ARG_INT}},
-	{"set_dude_obj",              mf_set_dude_obj,              1, 1, -1, {ARG_INT}},
+	{"set_dude_obj",              mf_set_dude_obj,              1, 2, -1, {ARG_INT, ARG_INT}},
 	{"set_fake_perk_npc",         mf_set_fake_perk_npc,         5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
 	{"set_fake_trait_npc",        mf_set_fake_trait_npc,        5, 5, -1, {ARG_OBJECT, ARG_STRING, ARG_INT, ARG_INT, ARG_STRING}},
 	{"set_flags",                 mf_set_flags,                 2, 2, -1, {ARG_OBJECT, ARG_INT}},

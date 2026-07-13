@@ -2007,8 +2007,14 @@
       - __NOTE:__ for `use_obj`, `use_obj_on_obj` vanilla functions to work correctly, it is required to call `set_self` twice. You can also access the local variables in the script of an object after calling `set_self` twice.
     opcode: 0x8206
   - name: set_dude_obj
-    detail: void set_dude_obj(ObjectPtr critter)
-    doc: Take control of a given critter. Passing value 0 will reset control back to "real" dude.
+    detail: int set_dude_obj(ObjectPtr critter)
+    doc: |
+      Take control of a given critter. Passing value 0 will reset control back to "real" dude.
+      - The two-argument `sfall_func2("set_dude_obj", critter, preserveViewport)` form leaves the current map elevation unchanged and synchronizes dude-dependent world state when `preserveViewport` is true. The one-argument form retains the legacy behavior. Returns -1 for invalid input or if camera-neutral visual synchronization is not possible; the control switch remains applied in the latter case.
+    macro: sfall.h
+  - name: set_dude_obj_preserve_viewport
+    detail: int set_dude_obj_preserve_viewport(ObjectPtr critter)
+    doc: Take control of a given critter without changing the current viewport. Dude-dependent world state is synchronized before the function returns when the critter is on the displayed elevation. If synchronization is not possible, the control switch remains applied and the function returns -1 without moving the camera. Call `tile_refresh_display` after making any related lighting or outline changes.
     macro: sfall.h
   - name: real_dude_obj
     detail: ObjectPtr real_dude_obj

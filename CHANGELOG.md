@@ -1,6 +1,7 @@
 # Changelog
 
 ## 4.5
+* Fixed the **NPC combat control mod** moving the camera when switching controlled critters or ending combat
 * Fixed garbled colors during the fade to the main menu on startup when **SkipOpeningMovies** is enabled
 * Fixed the AP cost display not updating on game load when using `HOOK_CALCAPCOST` hook script
 * Fixed `load_array` script function not accepting floats as array keys

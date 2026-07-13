@@ -25,6 +25,11 @@ namespace sfall
 
 class PartyControl : public Module {
 public:
+	enum class DudeSwitchMode {
+		Default,
+		PreserveViewport,
+	};
+
 	const char* name() { return "PartyControl"; }
 	void init();
 	void exit() override;
@@ -34,7 +39,7 @@ public:
 	static bool IsNpcControlled();
 
 	// Take control of given NPC or switch back to "Real" dude if nullptr is passed
-	static void SwitchToCritter(fo::GameObject* critter);
+	static bool SwitchToCritter(fo::GameObject* critter, DudeSwitchMode mode = DudeSwitchMode::Default);
 
 	// Returns pointer to "real" dude, which is different from "dude_obj" when controlling another critter
 	static fo::GameObject* RealDudeObject();
